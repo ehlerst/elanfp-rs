@@ -20,8 +20,9 @@ use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{OwnedObjectPath, Value};
 use zbus::{Connection, DBusError, interface};
 
-use crate::matcher::{NO_MATCH, best_match, extract};
-use crate::sensor::{Sensor, SensorError};
+use crate::image::FloatImage;
+use crate::matcher::{NO_MATCH, extract, find_match};
+use crate::sensor::{FrameSource, MIN_CALIBRATION_FW, Sensor, SensorError};
 use crate::template::{
     ENROLL_TOUCHES, Enroller, FINGERS, MIN_KEYPOINTS, Store, Template, VERIFY_COVERAGE,
     VERIFY_MAX_FRAMES, VERIFY_MAX_SECONDS, VERIFY_SPACING, VerifyResult, learn_touch,
@@ -288,20 +289,52 @@ fn open_tracker_with_retry(
     deadline: &Mutex<Option<Instant>>,
     tx: &mpsc::UnboundedSender<WorkerEvent>,
     remove_status: &str,
+    cached_bg: &Arc<Mutex<Option<FloatImage>>>,
 ) -> Result<Option<FingerTracker<Sensor>>, SensorError> {
-    let sensor = Sensor::open()?;
-    let mut sensor_opt = Some(sensor);
+    let mut sensor_opt = Some(Sensor::open()?);
     let mut told = false;
     loop {
         if is_cancelled(cancel, deadline) {
             return Ok(None);
         }
-        let s = match sensor_opt.take() {
+        let mut s = match sensor_opt.take() {
             Some(s) => s,
             None => Sensor::open()?,
         };
+
+        // On fw < 0x0138 (no firmware calibration), reuse the cached bare
+        // background if we have one, and verify the sensor is actually bare
+        // before starting so retries don't poison the background while a finger
+        // is still resting on the sensor.
+        if s.info.fw_version < MIN_CALIBRATION_FW {
+            let cached = cached_bg.lock().unwrap().clone();
+            if let Some(bg) = cached {
+                if bg.width == s.info.width && bg.height == s.info.height {
+                    let probe = s.read_frame()?;
+                    let bg_mean: f64 =
+                        bg.data.iter().map(|&v| v as f64).sum::<f64>() / bg.data.len() as f64;
+                    if probe.mean() > bg_mean + 400.0 {
+                        if !told {
+                            let _ = tx.send(WorkerEvent::Status {
+                                status: remove_status.into(),
+                                done: false,
+                            });
+                            told = true;
+                        }
+                        sensor_opt = Some(s);
+                        thread::sleep(Duration::from_millis(200));
+                        continue;
+                    }
+                    return Ok(Some(FingerTracker::with_background(s, bg)));
+                }
+            }
+        }
+
         match FingerTracker::new(s) {
-            Ok(tracker) => return Ok(Some(tracker)),
+            Ok(tracker) => {
+                *cached_bg.lock().unwrap() = Some(tracker.background());
+                return Ok(Some(tracker));
+            }
             Err(SensorError::Calibration { .. }) => {
                 if !told {
                     let _ = tx.send(WorkerEvent::Status {
@@ -323,6 +356,7 @@ fn spawn_verify_worker(
     templates: HashMap<String, Template>,
     store: Store,
     user: String,
+    cached_bg: Arc<Mutex<Option<FloatImage>>>,
 ) -> WorkerHandle {
     let cancel = Arc::new(AtomicBool::new(false));
     let deadline: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
@@ -331,8 +365,13 @@ fn spawn_verify_worker(
 
     let join = thread::spawn(move || {
         let run = || -> Result<(), SensorError> {
-            let Some(mut tracker) =
-                open_tracker_with_retry(&c2, &d2, &tx, "verify-remove-and-retry")?
+            let Some(mut tracker) = open_tracker_with_retry(
+                &c2,
+                &d2,
+                &tx,
+                "verify-remove-and-retry",
+                &cached_bg,
+            )?
             else {
                 return Ok(());
             };
@@ -396,8 +435,10 @@ fn spawn_verify_worker(
                     last_t = Some(frame.time);
 
                     for (finger, template) in &templates {
-                        let refs = template.all_frames();
-                        let m = best_match(&features, &refs);
+                        let m = find_match(
+                            &features,
+                            template.frames.iter().chain(template.learned.iter()),
+                        );
                         if m.is_better_than(&best) {
                             best = m;
                         }
@@ -501,6 +542,7 @@ fn spawn_enroll_worker(
     store: Store,
     user: String,
     finger: String,
+    cached_bg: Arc<Mutex<Option<FloatImage>>>,
 ) -> WorkerHandle {
     let cancel = Arc::new(AtomicBool::new(false));
     let deadline: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
@@ -509,8 +551,13 @@ fn spawn_enroll_worker(
 
     let join = thread::spawn(move || {
         let run = || -> Result<(), SensorError> {
-            let Some(mut tracker) =
-                open_tracker_with_retry(&c2, &d2, &tx, "enroll-remove-and-retry")?
+            let Some(mut tracker) = open_tracker_with_retry(
+                &c2,
+                &d2,
+                &tx,
+                "enroll-remove-and-retry",
+                &cached_bg,
+            )?
             else {
                 return Ok(());
             };
@@ -630,6 +677,7 @@ struct DeviceIface {
     store: Store,
     use_polkit: bool,
     state: Arc<Mutex<SharedState>>,
+    cached_bg: Arc<Mutex<Option<FloatImage>>>,
     tx: mpsc::UnboundedSender<WorkerEvent>,
 }
 
@@ -834,6 +882,7 @@ impl DeviceIface {
         // arrives before the VerifyStart reply (which breaks kscreenlocker).
         let conn = self.conn.clone();
         let state = self.state.clone();
+        let cached_bg = self.cached_bg.clone();
         let tx = self.tx.clone();
         let store = self.store.clone();
         tokio::spawn(async move {
@@ -843,7 +892,8 @@ impl DeviceIface {
                 if st.action != Action::Verify {
                     return;
                 }
-                let worker = spawn_verify_worker(worker_id, tx, templates, store, user);
+                let worker =
+                    spawn_verify_worker(worker_id, tx, templates, store, user, cached_bg);
                 st.worker = Some(worker);
             }
             let _ = conn
@@ -914,6 +964,7 @@ impl DeviceIface {
             self.store.clone(),
             user,
             finger_name.to_string(),
+            self.cached_bg.clone(),
         );
         st.worker = Some(worker);
         st.action = Action::Enroll;
@@ -1002,6 +1053,7 @@ pub async fn run_daemon(
     };
 
     let state = Arc::new(Mutex::new(SharedState::new()));
+    let cached_bg = Arc::new(Mutex::new(None));
     let (tx, mut rx) = mpsc::unbounded_channel::<WorkerEvent>();
 
     let device_iface = DeviceIface {
@@ -1009,6 +1061,7 @@ pub async fn run_daemon(
         store: Store::new(&state_dir),
         use_polkit: !session_bus,
         state: state.clone(),
+        cached_bg,
         tx,
     };
 

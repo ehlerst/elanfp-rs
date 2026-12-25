@@ -44,6 +44,22 @@ impl<S: FrameSource> FingerTracker<S> {
         })
     }
 
+    /// Create a tracker using a previously captured bare-sensor background
+    /// (prevents `fw < 0x0138` retries from calibrating while a finger is still
+    /// resting on the sensor).
+    pub fn with_background(source: S, background: FloatImage) -> Self {
+        Self {
+            source,
+            background,
+            idle: 0,
+            start: Instant::now(),
+        }
+    }
+
+    pub fn background(&self) -> FloatImage {
+        self.background.clone()
+    }
+
     pub fn read(&mut self) -> Result<Frame, SensorError> {
         let raw = self.source.read_frame()?;
         let signal = subtract(&raw, &self.background);

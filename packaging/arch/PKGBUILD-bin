@@ -1,6 +1,6 @@
 pkgname=elanfp-rs-bin
 _pkgname=elanfp-rs
-pkgver=0.2.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc='Pure-Rust fingerprint daemon for the ELAN 04f3:0903 sensor, implementing fprintd D-Bus API (prebuilt binary)'
 arch=('x86_64')

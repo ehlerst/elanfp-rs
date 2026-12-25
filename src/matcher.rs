@@ -412,3 +412,22 @@ pub fn best_match(probe: &Features, template: &[Features]) -> Match {
     }
     best
 }
+
+/// Fast verification match: iterates without cloning and stops as soon as an
+/// accepting match is found.
+pub fn find_match<'a>(
+    probe: &Features,
+    frames: impl IntoIterator<Item = &'a Features>,
+) -> Match {
+    let mut best = NO_MATCH;
+    for frame in frames {
+        let m = compare(probe, frame, MIN_INLIERS);
+        if m.is_better_than(&best) {
+            best = m;
+        }
+        if m.accepted() {
+            return m;
+        }
+    }
+    best
+}
