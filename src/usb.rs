@@ -89,7 +89,9 @@ impl UsbDevice {
         let fut = self.interface.bulk_out(endpoint, data.to_vec());
         let completion = self
             .rt
-            .block_on(tokio::time::timeout(Duration::from_millis(timeout_ms), fut))
+            .block_on(async move {
+                tokio::time::timeout(Duration::from_millis(timeout_ms), fut).await
+            })
             .map_err(|_| UsbError::Timeout {
                 endpoint,
                 timeout_ms,
@@ -116,7 +118,9 @@ impl UsbDevice {
         let fut = self.interface.bulk_in(endpoint, RequestBuffer::new(length));
         let completion = self
             .rt
-            .block_on(tokio::time::timeout(Duration::from_millis(timeout_ms), fut))
+            .block_on(async move {
+                tokio::time::timeout(Duration::from_millis(timeout_ms), fut).await
+            })
             .map_err(|_| UsbError::Timeout {
                 endpoint,
                 timeout_ms,
