@@ -1,0 +1,2 @@
+# Disable USB autosuspend for the ELAN 04f3:0903 fingerprint reader
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="04f3", ATTR{idProduct}=="0903", TEST=="power/control", ATTR{power/control}="on"

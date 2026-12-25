@@ -1,0 +1,3 @@
+# Optional: point sudo at /etc/pam.d/sudo-elanfp-rs
+Defaults pam_service=sudo-elanfp-rs
+Defaults pam_login_service=sudo-elanfp-rs

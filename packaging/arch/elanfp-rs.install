@@ -1,0 +1,15 @@
+_reload() {
+  systemctl daemon-reload
+  systemctl stop fprintd.service 2>/dev/null || true
+  udevadm control --reload-rules 2>/dev/null || true
+  udevadm trigger --action=add --subsystem-match=usb --attr-match=idVendor=04f3 --attr-match=idProduct=0903 2>/dev/null || true
+}
+
+post_install() {
+  _reload
+  echo ">>> Enroll a finger with: fprintd-enroll (or KDE/GNOME Settings)."
+  echo ">>> sudo and graphical polkit prompts will now ask for fingerprint first."
+}
+
+post_upgrade() { _reload; }
+post_remove() { _reload; }

@@ -1,0 +1,59 @@
+pkgname=elanfp-rs
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Pure-Rust fingerprint daemon for the ELAN 04f3:0903 sensor, implementing fprintd D-Bus API'
+arch=('x86_64')
+url='https://github.com/ehlerst/elanfp-rs'
+license=('GPL-3.0-or-later')
+depends=('fprintd' 'gcc-libs' 'glibc')
+makedepends=('cargo' 'git')
+provides=('elanfp')
+conflicts=('elanfp' 'elanfp-git')
+backup=(
+  'etc/pam.d/sudo-elanfp-rs'
+  'etc/pam.d/polkit-1'
+  'etc/sudoers.d/50-elanfp-rs'
+)
+install=elanfp-rs.install
+source=("$pkgname::git+$url.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$pkgname"
+  printf "0.1.0.r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+  cd "$pkgname"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$pkgname"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release
+}
+
+check() {
+  cd "$pkgname"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo test --frozen --release
+}
+
+package() {
+  cd "$pkgname"
+  install -Dm755 target/release/elanfp-rs "$pkgdir/usr/bin/elanfp-rs"
+  install -Dm755 dist/launch "$pkgdir/usr/lib/elanfp-rs/launch"
+  install -Dm644 dist/fprintd-elanfp-rs.conf "$pkgdir/usr/lib/systemd/system/fprintd.service.d/elanfp-rs.conf"
+  install -Dm644 dist/50-elan-fingerprint.rules "$pkgdir/usr/lib/udev/rules.d/50-elan-fingerprint.rules"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+
+  install -Dm644 dist/pam/sudo-elanfp-rs "$pkgdir/etc/pam.d/sudo-elanfp-rs"
+  install -Dm644 dist/pam/polkit-1 "$pkgdir/etc/pam.d/polkit-1"
+  install -dm750 "$pkgdir/etc/sudoers.d"
+  install -m440 dist/pam/sudoers-elanfp-rs "$pkgdir/etc/sudoers.d/50-elanfp-rs"
+}

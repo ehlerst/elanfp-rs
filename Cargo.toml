@@ -1,0 +1,32 @@
+[package]
+name = "elanfp-rs"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Pure-Rust fingerprint daemon for the ELAN 04f3:0903 sensor, implementing fprintd's D-Bus API"
+repository = "https://github.com/ehlerst/elanfp-rs"
+readme = "README.md"
+keywords = ["fingerprint", "fprintd", "elan", "dbus", "linux"]
+categories = ["hardware-support", "os::linux-apis"]
+
+[[bin]]
+name = "elanfp-rs"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+futures-lite = "2"
+libc = "0.2"
+nusb = "0.1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "signal"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

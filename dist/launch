@@ -1,0 +1,9 @@
+#!/bin/sh
+# ExecStart of fprintd.service once elanfp-rs is installed: runs the elanfp-rs
+# daemon when the ELAN 04f3:0903 reader is present, stock fprintd otherwise.
+for device in /sys/bus/usb/devices/*; do
+  if [ "$(cat "$device/idVendor" 2>/dev/null)" = 04f3 ] && [ "$(cat "$device/idProduct" 2>/dev/null)" = 0903 ]; then
+    exec /usr/bin/elanfp-rs daemon --idle-exit 30 --state-dir /var/lib/elanfp-rs
+  fi
+done
+exec /usr/lib/fprintd

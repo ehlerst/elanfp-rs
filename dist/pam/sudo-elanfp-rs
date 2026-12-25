@@ -1,0 +1,6 @@
+#%PAM-1.0
+# Optional: try fingerprint before password for sudo (pointed to by /etc/sudoers.d/50-elanfp-rs).
+-auth      sufficient   pam_fprintd.so timeout=10
+auth       include      sudo
+account    include      sudo
+session    include      sudo

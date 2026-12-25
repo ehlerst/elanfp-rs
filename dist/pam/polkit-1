@@ -1,0 +1,7 @@
+#%PAM-1.0
+# Optional: try fingerprint before password for polkit prompts (/etc/pam.d/polkit-1).
+-auth      sufficient   pam_fprintd.so timeout=10
+auth       include      /usr/lib/pam.d/polkit-1
+account    include      /usr/lib/pam.d/polkit-1
+password   include      /usr/lib/pam.d/polkit-1
+session    include      /usr/lib/pam.d/polkit-1
