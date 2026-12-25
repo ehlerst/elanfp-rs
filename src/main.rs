@@ -109,10 +109,16 @@ fn cmd_info() -> Result<()> {
         last_mean = f.mean();
     }
     let dt = t0.elapsed().as_secs_f64();
-    println!(
-        "{n} frames in {dt:.2}s ({:.1} fps), mean {last_mean:.0} (target {target})",
-        n as f64 / dt
-    );
+    match target {
+        Some(t) => println!(
+            "{n} frames in {dt:.2}s ({:.1} fps), mean {last_mean:.0} (target {t})",
+            n as f64 / dt
+        ),
+        None => println!(
+            "{n} frames in {dt:.2}s ({:.1} fps), mean {last_mean:.0} (fw < 0x0138: no fw calibration)",
+            n as f64 / dt
+        ),
+    }
     Ok(())
 }
 

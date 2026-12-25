@@ -29,6 +29,10 @@ const CMD_STOP: &[u8] = &[0x00, 0x0b]; // no response
 
 const DEFAULT_TIMEOUT_MS: u64 = 2000;
 
+/// Minimum firmware version that supports `CMD_CALIB_STATUS` / `CMD_CALIB_MEAN`
+/// (from libfprint's `elan.h`: `ELAN_MIN_CALIBRATION_FW`).
+pub const MIN_CALIBRATION_FW: u16 = 0x0138;
+
 /// Background mean must settle within this distance of the firmware's target.
 const CALIB_MAX_DELTA: f64 = 500.0;
 const CALIB_ATTEMPTS: usize = 40;
@@ -126,9 +130,12 @@ impl Sensor {
         Self::cmd_on(&self.usb, cmd, response_len, DEFAULT_TIMEOUT_MS)
     }
 
-    pub fn calibration_mean(&self) -> Result<u16, SensorError> {
+    pub fn calibration_mean(&self) -> Result<Option<u16>, SensorError> {
+        if self.info.fw_version < MIN_CALIBRATION_FW {
+            return Ok(None);
+        }
         let b = self.cmd(CMD_CALIB_MEAN, 2)?;
-        Ok(((b[0] as u16) << 8) | (b[1] as u16))
+        Ok(Some(((b[0] as u16) << 8) | (b[1] as u16)))
     }
 }
 
@@ -151,7 +158,11 @@ impl FrameSource for Sensor {
 
     fn calibrate(&mut self) -> Result<RawFrame, SensorError> {
         let mut background = self.read_frame()?;
-        let mut target = self.calibration_mean()?;
+        let Some(mut target) = self.calibration_mean()? else {
+            // Older firmwares (< 0x0138, e.g. 0x0135 on ASUS UX330UAK) do not
+            // implement firmware calibration; use the bare-sensor frame directly.
+            return Ok(background);
+        };
         if (background.mean() - target as f64).abs() <= CALIB_MAX_DELTA {
             return Ok(background);
         }
@@ -163,7 +174,7 @@ impl FrameSource for Sensor {
                 seen_busy = true;
             } else if status == 0x03 && seen_busy {
                 background = self.read_frame()?;
-                target = self.calibration_mean()?;
+                target = self.calibration_mean()?.unwrap_or(target);
                 if (background.mean() - target as f64).abs() <= CALIB_MAX_DELTA {
                     return Ok(background);
                 }
