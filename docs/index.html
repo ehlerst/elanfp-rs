@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>elanfp-rs — Pure-Rust Linux Fingerprint Driver for ELAN 04f3:0903 (fprintd D-Bus Fix)</title>
+  <meta name="description" content="Fix ELAN 04f3:0903 verify-no-match on Linux. elanfp-rs is a fast, zero-dependency pure-Rust fprintd D-Bus daemon for ASUS ZenBook (UX330UA, UX330UAK, UM431DA, UX431DA) and VivoBook laptops with KDE Plasma, GNOME, sudo, and polkit.">
+  <meta name="keywords" content="04f3:0903, ELAN fingerprint Linux, verify-no-match fix, fprintd, libfprint, ASUS ZenBook UX330UAK fingerprint, UX330UA, UM431DA, UX431DA, VivoBook fingerprint Linux, Rust, CachyOS, Arch Linux, KDE lock screen">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://ehlerst.github.io/elanfp-rs/">
+
+  <!-- Open Graph / Social -->
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://ehlerst.github.io/elanfp-rs/">
+  <meta property="og:title" content="elanfp-rs — Pure-Rust Linux Fingerprint Driver for ELAN 04f3:0903">
+  <meta property="og:description" content="Fixes stock libfprint verify-no-match on ELAN 04f3:0903 sensors (96×96 fw 0x0135 &amp; 80×80 fw ≥ 0x0138). Pure Rust, zero OpenCV/Python/libusb dependencies, full fprintd D-Bus compatibility.">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="elanfp-rs — Pure-Rust ELAN 04f3:0903 Linux Fingerprint Daemon">
+  <meta name="twitter:description" content="Pure-Rust fprintd-compatible daemon fixing ELAN 04f3:0903 verify-no-match on Linux with zero C/C++ runtime dependencies.">
+
+  <!-- Structured Data: SoftwareApplication + FAQPage -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "elanfp-rs",
+        "operatingSystem": "Linux",
+        "applicationCategory": "UtilitiesApplication",
+        "softwareVersion": "0.2.1",
+        "license": "https://www.gnu.org/licenses/gpl-3.0.en.html",
+        "url": "https://ehlerst.github.io/elanfp-rs/",
+        "downloadUrl": "https://github.com/ehlerst/elanfp-rs/releases/latest",
+        "codeRepository": "https://github.com/ehlerst/elanfp-rs",
+        "programmingLanguage": "Rust",
+        "description": "Pure-Rust fingerprint daemon for the ELAN 04f3:0903 capacitive sensor on Linux, implementing fprintd's net.reactivated.Fprint D-Bus API with RootSIFT and ridge-correlation matching and zero OpenCV/Python/libusb dependencies.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Why does ELAN 04f3:0903 enroll on Linux but always fail with verify-no-match?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Stock libfprint drives the ELAN 04f3:0903 as a swipe sensor and feeds its small capacitive frames (80x80 or 96x96 pixels) into the NBIS Bozorth3 matcher, which expects large 500-DPI optical scans with 10+ minutiae points. elanfp-rs drives it as a press sensor and uses a pure-Rust RootSIFT + ridge-correlation matcher designed for small capacitive patches."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does elanfp-rs work with KDE Plasma, GNOME, sudo, and polkit?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. elanfp-rs implements fprintd's net.reactivated.Fprint D-Bus API and installs as a systemd drop-in for fprintd.service, so KDE lock screen (kscreenlocker), GNOME Settings, pam_fprintd, sudo, polkit, and fprintd-enroll/fprintd-verify all work unmodified."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does elanfp-rs support older ELAN 04f3:0903 firmware like 0x0135 (96x96) on ASUS ZenBook UX330UAK?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. elanfp-rs queries the sensor dimensions dynamically (supporting both 96x96 and 80x80 variants) and skips firmware calibration commands on firmware below 0x0138 while caching the bare-sensor background across verification retries."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #f97316;
+      --accent-soft: rgba(249, 115, 22, 0.14);
+      --ok: #3fb950;
+      --warn: #d29922;
+      --bad: #f85149;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    a { color: #fb923c; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 2rem;
+      margin-bottom: 2.25rem;
+    }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+    .badge {
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 0.2rem 0.65rem;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: #fdba74;
+      border: 1px solid rgba(249, 115, 22, 0.35);
+    }
+    h1 { font-size: clamp(2rem, 4vw, 2.75rem); margin: 0 0 0.75rem; line-height: 1.15; }
+    .lead { font-size: 1.12rem; color: var(--muted); max-width: 760px; margin: 0 0 1.5rem; }
+    .cta { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+    .btn {
+      display: inline-block;
+      padding: 0.65rem 1.15rem;
+      border-radius: 8px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+    }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #0d1117; }
+    .btn:hover { text-decoration: none; filter: brightness(1.08); }
+    h2 { font-size: 1.5rem; margin: 2.5rem 0 0.9rem; border-bottom: 1px solid var(--border); padding-bottom: 0.4rem; }
+    h3 { font-size: 1.1rem; margin: 1.4rem 0 0.5rem; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 1rem;
+      margin: 1.25rem 0;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.1rem 1.2rem;
+    }
+    .card h3 { margin-top: 0; color: #fdba74; }
+    .card p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1.25rem 0;
+      font-size: 0.93rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    th, td { padding: 0.7rem 0.85rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+    th { background: rgba(255, 255, 255, 0.03); font-weight: 600; }
+    tr:last-child td { border-bottom: none; }
+    .ok { color: var(--ok); font-weight: 600; }
+    .warn { color: var(--warn); font-weight: 600; }
+    .bad { color: var(--bad); font-weight: 600; }
+    pre {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.1rem;
+      overflow-x: auto;
+      font-size: 0.9rem;
+    }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; }
+    footer {
+      margin-top: 3.5rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="badge-row">
+        <span class="badge">Pure Rust</span>
+        <span class="badge">USB 04f3:0903</span>
+        <span class="badge">fprintd D-Bus API</span>
+        <span class="badge">Zero OpenCV / Python / libusb</span>
+        <span class="badge">GPL-3.0-or-later</span>
+      </div>
+      <h1>elanfp-rs</h1>
+      <p class="lead">
+        A fast, zero-dependency <strong>pure-Rust fingerprint daemon</strong> for the
+        <strong>ELAN <code>04f3:0903</code></strong> capacitive sensor on Linux. Fixes stock
+        <code>libfprint</code>'s persistent <code>verify-no-match</code> failures while keeping
+        full <code>fprintd</code> D-Bus compatibility for KDE Plasma, GNOME, <code>sudo</code>,
+        and <code>polkit</code>.
+      </p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/ehlerst/elanfp-rs/releases/latest">Download Latest Release</a>
+        <a class="btn" href="https://github.com/ehlerst/elanfp-rs">View on GitHub</a>
+      </div>
+    </header>
+
+    <main>
+      <section id="why">
+        <h2>Why elanfp-rs Works Where Alternatives Struggle</h2>
+        <p>
+          The ELAN <code>04f3:0903</code> sensor found in ASUS ZenBook (<code>UX330UA</code>,
+          <code>UX330UAK</code>, <code>UM431DA</code>, <code>UX431DA</code>) and VivoBook laptops
+          captures a tiny 80×80 or 96×96 capacitive patch. Stock <code>libfprint</code> treats it
+          as a swipe sensor and runs NBIS Bozorth3 (built for 500-DPI optical scanners), which
+          almost always scores 0 and fails with <code>verify-no-match</code>.
+        </p>
+
+        <div class="grid">
+          <div class="card">
+            <h3>Zero C/C++ Bloat</h3>
+            <p>Single ~4 MB native binary linking only against <code>libc</code>. No OpenCV, no Python runtime, no <code>libusb</code>, no GLib.</p>
+          </div>
+          <div class="card">
+            <h3>Drop-In fprintd API</h3>
+            <p>Serves <code>net.reactivated.Fprint</code> over D-Bus via <code>zbus</code> with PolicyKit auth—KDE lock screen, GNOME, <code>sudo</code>, and <code>fprintd-*</code> work unmodified.</p>
+          </div>
+          <div class="card">
+            <h3>Press-Sensor Matching</h3>
+            <p>Pure-Rust RootSIFT keypoints + 2-point RANSAC rigid alignment + band-passed ridge correlation tuned for small capacitive patches.</p>
+          </div>
+          <div class="card">
+            <h3>Multi-Firmware Support</h3>
+            <p>Supports both <code>96×96</code> (<code>fw 0x0135</code>, no firmware calibration) and <code>80×80</code> (<code>fw &ge; 0x0138</code>) with bare-background caching across retries.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="comparison">
+        <h2>Comparison with Alternatives</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Solution</th>
+              <th>Matching on 04f3:0903</th>
+              <th>Runtime Dependencies</th>
+              <th>KDE / GNOME / fprintd</th>
+              <th>fw &lt; 0x0138 (96×96)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>elanfp-rs</strong></td>
+              <td class="ok">High (RootSIFT + ridge corr)</td>
+              <td class="ok">None (single Rust binary)</td>
+              <td class="ok">Native drop-in</td>
+              <td class="ok">Supported + retry safe</td>
+            </tr>
+            <tr>
+              <td>Stock <code>libfprint</code></td>
+              <td class="bad">Broken (<code>verify-no-match</code>)</td>
+              <td>libfprint, NBIS, GLib, libusb</td>
+              <td class="ok">Native</td>
+              <td class="warn">Captures, fails match</td>
+            </tr>
+            <tr>
+              <td><code>elanfp</code> (Python)</td>
+              <td class="ok">High (OpenCV SIFT + ridges)</td>
+              <td class="warn">Python, OpenCV, NumPy, PyGObject, libusb</td>
+              <td class="ok">Native drop-in</td>
+              <td class="bad">Assumes fw &ge; 0x0138</td>
+            </tr>
+            <tr>
+              <td>Standalone PAM wrappers</td>
+              <td class="ok">Good</td>
+              <td class="warn">Custom OpenCV / Python stack</td>
+              <td class="bad">Bypasses fprintd UI</td>
+              <td class="warn">Varies</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="hardware">
+        <h2>Tested Hardware Variants (<code>04f3:0903</code>)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Laptop Model</th>
+              <th>Firmware</th>
+              <th>Sensor Size</th>
+              <th>Calibration Handling</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>ASUS ZenBook UX330UAK</td>
+              <td><code>0x0135</code></td>
+              <td><code>96×96</code></td>
+              <td>Skips fw calibration (<code>fw &lt; 0x0138</code>); caches bare-sensor background across retries</td>
+            </tr>
+            <tr>
+              <td>ASUS ZenBook UM431DA / UX431DA</td>
+              <td><code>&ge; 0x0138</code></td>
+              <td><code>80×80</code></td>
+              <td>Uses hardware calibration handshake (<code>0x40 0x23</code> / <code>0x40 0x24</code>)</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="install">
+        <h2>Quick Install</h2>
+
+        <h3>Arch Linux / CachyOS (Prebuilt Binary, ~2 seconds)</h3>
+        <pre><code>git clone https://github.com/ehlerst/elanfp-rs.git
+cd elanfp-rs/packaging/arch
+makepkg -p PKGBUILD-bin -sic</code></pre>
+
+        <h3>Arch Linux / CachyOS (Build from Source)</h3>
+        <pre><code>cd elanfp-rs/packaging/arch
+makepkg -sic</code></pre>
+
+        <h3>Enroll &amp; Verify (Multiple Fingers Supported)</h3>
+        <pre><code>fprintd-enroll                        # default right-index-finger (20 presses)
+fprintd-enroll -f left-index-finger   # enroll additional fingers
+fprintd-verify                        # verify against all enrolled fingers
+sudo -k &amp;&amp; sudo true                  # test sudo fingerprint prompt</code></pre>
+
+        <h3>Any Linux Distro (Makefile)</h3>
+        <pre><code>make build
+sudo make install
+sudo make install-pam   # optional: sudo + polkit fingerprint prompts</code></pre>
+      </section>
+    </main>
+
+    <footer>
+      <p>
+        <strong>elanfp-rs</strong> is free software licensed under
+        <a href="https://github.com/ehlerst/elanfp-rs/blob/main/LICENSE">GPL-3.0-or-later</a>.
+        Ported in pure Rust from <a href="https://gitlab.com/juxuanu/elanfp">juxuanu/elanfp</a>;
+        USB protocol constants originate from <code>libfprint</code>'s <code>elan</code> driver.
+      </p>
+    </footer>
+  </div>
+</body>
+</html>
