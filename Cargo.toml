@@ -1,6 +1,6 @@
 [package]
 name = "elanfp-rs"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 description = "Pure-Rust fingerprint daemon for the ELAN 04f3:0903 sensor, implementing fprintd's D-Bus API"

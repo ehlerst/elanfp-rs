@@ -1,5 +1,5 @@
 pkgname=elanfp-rs
-pkgver=0.1.0
+pkgver=0.2.0.r4.d9e6b6f
 pkgrel=1
 pkgdesc='Pure-Rust fingerprint daemon for the ELAN 04f3:0903 sensor, implementing fprintd D-Bus API'
 arch=('x86_64')
@@ -20,7 +20,7 @@ sha256sums=('SKIP')
 
 pkgver() {
   cd "$pkgname"
-  printf "0.1.0.r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+  printf "0.2.0.r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
 }
 
 prepare() {
