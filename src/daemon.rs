@@ -807,7 +807,7 @@ impl DeviceIface {
             "any".to_string()
         };
 
-        {
+        let worker_id = {
             let mut st = self.state.lock().unwrap();
             match &st.claim {
                 Some((owner, _)) if owner == &sender => {}
@@ -825,27 +825,37 @@ impl DeviceIface {
             st.stop_worker(0.0);
             let id = st.next_worker_id;
             st.next_worker_id += 1;
-            let worker = spawn_verify_worker(
-                id,
-                self.tx.clone(),
-                templates,
-                self.store.clone(),
-                user,
-            );
-            st.worker = Some(worker);
             st.action = Action::Verify;
-        }
+            id
+        };
 
-        let _ = self
-            .conn
-            .emit_signal(
-                Some(sender.as_str()),
-                DEVICE_PATH,
-                DEVICE_IFACE,
-                "VerifyFingerSelected",
-                &(selected,),
-            )
-            .await;
+        // Emit VerifyFingerSelected and start the sensor worker *after* VerifyStart
+        // returns its D-Bus reply; pam_fprintd ignores VerifyFingerSelected if it
+        // arrives before the VerifyStart reply (which breaks kscreenlocker).
+        let conn = self.conn.clone();
+        let state = self.state.clone();
+        let tx = self.tx.clone();
+        let store = self.store.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            {
+                let mut st = state.lock().unwrap();
+                if st.action != Action::Verify {
+                    return;
+                }
+                let worker = spawn_verify_worker(worker_id, tx, templates, store, user);
+                st.worker = Some(worker);
+            }
+            let _ = conn
+                .emit_signal(
+                    Some(sender.as_str()),
+                    DEVICE_PATH,
+                    DEVICE_IFACE,
+                    "VerifyFingerSelected",
+                    &(selected,),
+                )
+                .await;
+        });
         Ok(())
     }
 
