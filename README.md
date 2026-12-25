@@ -8,6 +8,17 @@ This is a pure-Rust reimplementation of [`juxuanu/elanfp`](https://gitlab.com/ju
 - **Image processing & RootSIFT (`src/image.rs`, `src/sift.rs`, `src/matcher.rs`):** Pure-Rust background subtraction, separable Gaussian blur, 5×5 erosion, bicubic upscaling, CLAHE, Lowe SIFT + RootSIFT descriptors, 2-point similarity RANSAC, and coordinate-descent ridge correlation.
 - **D-Bus & PolicyKit (`zbus`):** Full `net.reactivated.Fprint.Manager` & `net.reactivated.Fprint.Device` interfaces so KDE Plasma lock screen, GNOME Settings, `pam_fprintd`, and `fprintd-*` tools work unmodified.
 
+## Hardware Variants (`04f3:0903`)
+
+Multiple physical ELAN sensors share USB ID `04f3:0903` with different dimensions and firmware revisions. `elanfp-rs` queries the sensor dynamically at open time:
+
+| Example Laptop | Firmware | Sensor Size | Firmware Calibration (`0x40 0x23`/`0x24`) |
+|---|---|---|---|
+| ASUS ZenBook UX330UAK | `0x0135` | `96×96` | Not supported (`fw < 0x0138`); uses bare-sensor frame directly |
+| ASUS ZenBook UM431DA / UX431DA | `>= 0x0138` | `80×80` | Supported (`ELAN_MIN_CALIBRATION_FW = 0x0138`) |
+
+If your `04f3:0903` reports a different size or firmware version, `elanfp-rs info` will display it and the matcher adapts automatically to the reported dimensions.
+
 ## Build & Test
 
 ```bash
