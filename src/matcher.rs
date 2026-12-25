@@ -93,6 +93,7 @@ pub fn extract(signal: &FloatImage) -> Features {
 }
 
 #[inline]
+#[optimize(speed)]
 fn l2_sq_128(a: &[f32; 128], b: &[f32; 128]) -> f32 {
     let mut sum = 0.0f32;
     for i in 0..128 {
@@ -180,6 +181,7 @@ impl Rng {
 }
 
 /// Find `(inliers, rotation_deg, tx, ty)` of the rigid motion `probe -> enrolled`.
+#[optimize(speed)]
 fn alignment(probe: &Features, enrolled: &Features) -> Option<(usize, f32, f32, f32)> {
     if probe.len() < 4 || enrolled.len() < 4 {
         return None;
@@ -284,6 +286,7 @@ fn alignment(probe: &Features, enrolled: &Features) -> Option<(usize, f32, f32, 
     Some((unique_train.len(), rotation, tx, ty))
 }
 
+#[optimize(speed)]
 fn correlation_at(
     probe: &Features,
     enrolled: &Features,
@@ -328,6 +331,7 @@ fn correlation_at(
 }
 
 /// Best ridge correlation near the keypoint alignment via coordinate descent.
+#[optimize(speed)]
 fn refined_correlation(
     probe: &Features,
     enrolled: &Features,
@@ -383,6 +387,7 @@ fn refined_correlation(
     best
 }
 
+#[optimize(speed)]
 pub fn compare(probe: &Features, enrolled: &Features, correlate_from: usize) -> Match {
     let Some((inliers, rotation, tx, ty)) = alignment(probe, enrolled) else {
         return NO_MATCH;

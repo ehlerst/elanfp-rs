@@ -34,6 +34,7 @@ struct Keypoint {
     angle: f32,     // radians in [0, 2*pi)
 }
 
+#[optimize(speed)]
 fn downsample_2x(img: &FloatImage) -> FloatImage {
     let nw = img.width / 2;
     let nh = img.height / 2;
@@ -320,6 +321,7 @@ fn compute_orientations(
     angles
 }
 
+#[optimize(speed)]
 fn compute_descriptor(img: &FloatImage, kp: &Keypoint, oct_x: f32, oct_y: f32) -> [f32; 128] {
     let cos_t = kp.angle.cos();
     let sin_t = kp.angle.sin();
@@ -433,6 +435,7 @@ fn compute_descriptor(img: &FloatImage, kp: &Keypoint, oct_x: f32, oct_y: f32) -
 /// Detect keypoints and compute 128-D RootSIFT descriptors on `img`,
 /// keeping only keypoints inside `mask`. Returns coordinates in full-image
 /// pixels (caller divides by `SCALE` to get sensor pixels).
+#[optimize(speed)]
 pub fn detect_and_compute(
     img: &GrayImage,
     mask: &MaskImage,

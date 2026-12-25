@@ -97,6 +97,7 @@ fn default_state_dir() -> PathBuf {
     PathBuf::from("/var/lib/elanfp-rs")
 }
 
+#[optimize(size)]
 fn cmd_info() -> Result<()> {
     let mut sensor = Sensor::open()?;
     println!("{}", sensor.info);
@@ -122,6 +123,7 @@ fn cmd_info() -> Result<()> {
     Ok(())
 }
 
+#[optimize(size)]
 fn cmd_live() -> Result<()> {
     let sensor = Sensor::open()?;
     println!("{} — press Ctrl-C to stop", sensor.info);
@@ -141,6 +143,7 @@ fn cmd_live() -> Result<()> {
     }
 }
 
+#[optimize(size)]
 fn cmd_enroll(path: PathBuf) -> Result<()> {
     let sensor = Sensor::open()?;
     println!(
@@ -185,6 +188,7 @@ fn cmd_enroll(path: PathBuf) -> Result<()> {
     Ok(())
 }
 
+#[optimize(size)]
 fn cmd_verify(path: PathBuf, touches: usize, learn: bool) -> Result<()> {
     let mut template = Template::load(&path)?;
     let sensor = Sensor::open()?;
@@ -274,6 +278,7 @@ fn cmd_verify(path: PathBuf, touches: usize, learn: bool) -> Result<()> {
     Ok(())
 }
 
+#[optimize(size)]
 fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {

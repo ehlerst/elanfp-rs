@@ -94,6 +94,7 @@ pub fn coverage(signal: &FloatImage) -> f32 {
 }
 
 /// Separable 2D Gaussian blur with reflect-101 border handling.
+#[optimize(speed)]
 pub fn gaussian_blur(img: &FloatImage, sigma: f32) -> FloatImage {
     if sigma <= 0.0 || img.width == 0 || img.height == 0 {
         return img.clone();
@@ -336,6 +337,7 @@ fn resize_bicubic(img: &FloatImage, scale: usize) -> FloatImage {
 
 /// Contrast-Limited Adaptive Histogram Equalization (CLAHE) with bilinear tile
 /// interpolation.
+#[optimize(speed)]
 fn clahe(img: &GrayImage, clip_limit: f32, tiles_x: usize, tiles_y: usize) -> GrayImage {
     let w = img.width;
     let h = img.height;
@@ -432,6 +434,7 @@ fn clahe(img: &GrayImage, clip_limit: f32, tiles_x: usize, tiles_y: usize) -> Gr
 ///
 /// Ridges are ~9 px apart on the 80x80 sensor, too fine for keypoint detectors,
 /// hence the 4x upscale.
+#[optimize(speed)]
 pub fn enhance(signal: &FloatImage, scale: usize) -> GrayImage {
     let lo = percentile(&signal.data, 1.0);
     let hi = percentile(&signal.data, 99.0);
@@ -467,6 +470,7 @@ pub fn enhance(signal: &FloatImage, scale: usize) -> GrayImage {
 
 /// Warp a float image by rigid motion `(cos, sin, tx, ty)` into `(out_w, out_h)`
 /// using bilinear interpolation (0.0 outside source bounds).
+#[optimize(speed)]
 pub fn warp_rigid_bilinear(
     src: &FloatImage,
     cos_r: f32,
