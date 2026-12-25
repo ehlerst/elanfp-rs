@@ -44,7 +44,7 @@ sudo ./target/release/elanfp-rs verify /tmp/right-index.efp --learn
 ### Arch Linux / CachyOS (`pacman` via `PKGBUILD`)
 
 ```bash
-cd packaging/arch && makepkg -si
+cd packaging/arch && makepkg -sic
 ```
 
 Uninstall cleanly anytime with `sudo pacman -Rns elanfp-rs`.
