@@ -1,0 +1,47 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux-x86_64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Run tests
+        run: cargo test --locked --release
+
+      - name: Build release binary
+        run: cargo build --locked --release
+
+      - name: Package release tarball
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          PKG="elanfp-rs-${TAG}-x86_64-linux"
+          mkdir -p "stage/${PKG}"
+          cp target/release/elanfp-rs "stage/${PKG}/"
+          cp -r dist README.md LICENSE "stage/${PKG}/"
+          tar -C stage -czf "${PKG}.tar.gz" "${PKG}"
+          sha256sum "${PKG}.tar.gz" > "${PKG}.tar.gz.sha256"
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            elanfp-rs-*.tar.gz
+            elanfp-rs-*.tar.gz.sha256

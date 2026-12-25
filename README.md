@@ -43,11 +43,19 @@ sudo ./target/release/elanfp-rs verify /tmp/right-index.efp --learn
 
 ### Arch Linux / CachyOS (`pacman` via `PKGBUILD`)
 
+Build from source:
+
 ```bash
 cd packaging/arch && makepkg -sic
 ```
 
-Uninstall cleanly anytime with `sudo pacman -Rns elanfp-rs`.
+Or install the prebuilt binary from GitHub Releases (no Rust toolchain needed, takes ~2 seconds):
+
+```bash
+cd packaging/arch && makepkg -p PKGBUILD-bin -sic
+```
+
+Uninstall cleanly anytime with `sudo pacman -Rns elanfp-rs` (or `elanfp-rs-bin`).
 
 ### Any Linux Distro (`Makefile`)
 
